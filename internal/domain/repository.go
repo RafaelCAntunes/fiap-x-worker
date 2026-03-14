@@ -1,0 +1,8 @@
+package domain
+
+type VideoRepository interface {
+	Create(video *Video) error
+	Update(video *Video) error
+	FindByID(id string) (*Video, error)
+	FindByUserID(userID string) ([]Video, error)
+}
