@@ -54,23 +54,33 @@ jobs:
           ECR_REPOSITORY: fiap-x-worker
           IMAGE_TAG: ${{ github.sha }}
         run: |
+          # Build com as duas tags
           docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG $ECR_REGISTRY/$ECR_REPOSITORY:latest
+          
+          # Push de ambas
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
       - name: Deploy to Amazon ECS
         run: |
-          aws ecs update-service --cluster fiap-cluster --service worker-service \
-          --force-new-deployment \
-          --container-definitions '[{
-            "name": "worker",
-            "image": "${{ steps.login-ecr.outputs.registry }}/fiap-x-worker:${{ github.sha }}",
-            "environment": [
-              {"name": "SQS_QUEUE_URL", "value": "${{ secrets.SQS_QUEUE_URL }}"},
-              {"name": "DB_HOST", "value": "${{ secrets.DB_HOST }}"},
-              {"name": "DB_USER", "value": "${{ secrets.DB_USERNAME }}"},
-              {"name": "DB_PASSWORD", "value": "${{ secrets.DB_PASSWORD }}"},
-              {"name": "DB_NAME", "value": "fiap_x_video_db"},
-              {"name": "S3_BUCKET_NAME", "value": "${{ secrets.S3_BUCKET_NAME }}"},
-              {"name": "APP_ENV", "value": "production"}
-            ]
-          }]'
+          aws ecs update-service --cluster fiap-cluster --service worker-service --force-new-deployment
+
+      - name: Download current task definition
+        run: |
+          aws ecs describe-task-definition --task-definition worker-task --query taskDefinition > task-definition.json
+
+      - name: Fill in the new image ID in the Amazon ECS task definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: task-definition.json
+          container-name: worker
+          image: ${{ steps.build-image.outputs.image }}
+
+      - name: Deploy Amazon ECS task definition
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: worker-service
+          cluster: fiap-cluster

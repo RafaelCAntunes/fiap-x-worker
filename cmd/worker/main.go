@@ -25,7 +25,7 @@ func main() {
 		User:     cfg.DBUser,
 		Password: cfg.DBPassword,
 		DBName:   cfg.DBName,
-		SSLMode:  "disable",
+		SSLMode:  "require",
 	}
 
 	db := repository.NewPostgresConnection(pgConfig)
